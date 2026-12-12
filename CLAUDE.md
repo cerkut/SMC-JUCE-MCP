@@ -193,6 +193,45 @@ make the failure disappear.
 For CI or scripted validation without a local checkout, `.github/workflows/pluginval.yml`
 runs the same script via `workflow_dispatch` against a plugin path.
 
+## MATLAB audio plugins
+
+MATLAB can generate VST3 plugins (`audioPlugin` subclasses) and, since R2026b,
+call external C code from them via `coder.ceval`. Reference examples live in
+`matlab/examples/`:
+- `StereoWidth.m`: pure-MATLAB plugin, no external code.
+- `SoftClipPlugin/`: `SoftClipPlugin.m` plus `softclip.{h,c}`, calling
+  `SoftClipProcess` through `coder.ceval` (C registered with
+  `coder.updateBuildInfo` and `coder.cinclude`).
+
+Workflow (MathWorks "Design an Audio Plugin" and "Generate an Audio Plugin
+from MATLAB and External C Code"):
+1. Prototype: `audioTestBench(ClassName)`.
+2. Validate: `validateAudioPlugin ClassName`. This runs a testbench and
+   compiles a MEX file, so C integration errors surface here.
+3. Generate: `generateAudioPlugin -vst3 ClassName`. The `.vst3` is written to
+   the working directory.
+4. Validate the generated binary with `scripts/run_pluginval.sh <path>.vst3`
+   (see "Plugin validation with pluginval"), same as any other plugin.
+
+Rules for C-backed plugins:
+- Use `extern "C"` guards in the header so the C++ code generator links the
+  symbols correctly.
+- Put `softclip.h` and `softclip.c` in the same folder as the class file; use
+  `coder.const(pwd)` (with `coder.extrinsic("pwd")`) to capture that folder
+  at generation time.
+- Keep a `coder.target("MATLAB")` branch with a pure-MATLAB implementation so
+  the plugin still runs in the Test Bench.
+- Precompiled libraries are an alternative to `.c` sources: use
+  `coder.updateBuildInfo("addLinkObjects", ...)` (see the MathWorks
+  `SoftClipPluginLib` example). Windows: `cl /c /O2 file.c` then `lib`.
+  macOS: `xcrun cc -c -O2 file.c`.
+- Generation requires a supported C/C++ compiler and MATLAB Coder support;
+  this repo has not run MATLAB, so the examples are validated against the
+  documentation only until someone runs `validateAudioPlugin` locally.
+
+Background references for compressor and envelope-follower DSP are in
+`matlab/REFERENCES.md`.
+
 ## Any plugin that reads live microphone/audio input
 
 If the plugin's `processBlock` is meant to analyze or process **live input**

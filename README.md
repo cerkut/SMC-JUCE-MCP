@@ -31,6 +31,8 @@ see "Generating a plugin" below.
 | `CLAUDE.md` | Instructions for Claude Code: the generation paths, the canonical cross-platform CMake snippets, and how this project's graphify knowledge graph works. |
 | `.graphifyignore` | Excludes generated plugins and large vendored/optional submodules from graphify indexing. |
 | `scripts/run_pluginval.sh` | Validates a built plugin (VST3/AU/CLAP) with [Tracktion/pluginval](https://github.com/Tracktion/pluginval); auto-downloads a pinned pluginval release if none is on `PATH`. See "Plugin validation with pluginval" in CLAUDE.md. |
+| `matlab/examples/` | MATLAB audio plugin examples: `StereoWidth.m` (pure MATLAB) and `SoftClipPlugin/` (calls C code via `coder.ceval`). Workflow in CLAUDE.md, "MATLAB audio plugins". |
+| `matlab/REFERENCES.md` | Compressor and envelope-follower DSP references (Giannoulis, Floru, Abel/Berners, Gerat, Najnudel, Chowdhury). |
 | `.github/workflows/pluginval.yml` | Manually-triggered CI job running `scripts/run_pluginval.sh` against a given plugin path. |
 
 Anything you generate (e.g. a new `pesto-pitch-tracker/` directory) is
