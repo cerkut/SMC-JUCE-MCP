@@ -50,8 +50,15 @@ $(uv python find 3.12 2>/dev/null || echo /opt/homebrew/bin/python3)
 juce-agent-toolkit/shared/scripts/create_project.py ...`, or any other
 3.10+ interpreter on the machine.
 
-then implement the processor/editor, build (`cmake -B build -G Ninja` inside
-the new project dir, then `cmake --build build --target <Name>_Standalone`),
+then implement the processor/editor, build with JUCE pinned to **9.0.3**
+(`JUCE-Plugin-Starter/CMakeLists.txt` reads the `JUCE_TAG`/`JUCE_REPO`
+environment variables via `FetchContent`, defaulting to an older JUCE if
+unset — always export the pin before configuring):
+```bash
+export JUCE_TAG=9.0.3   # Windows (PowerShell): $env:JUCE_TAG = "9.0.3"
+cmake -B build -G Ninja
+cmake --build build --target <Name>_Standalone
+```
 and write Catch2 tests that actually push real audio through `processBlock`
 and check for NaN/Inf and no exceptions — not just construction. For DSP
 whose whole point is a specific frequency/amplitude behavior (an EQ, a
@@ -107,8 +114,11 @@ confirm which shape a new model needs by reading its actual preprocessing
 code rather than assuming one pattern fits all pitch trackers.
 
 **Targeting Unity.** `Unity` is a first-class, built-in `FORMATS` value for
-JUCE's `juce_add_plugin()` (confirmed against the JUCE 8.0.12 this repo
-pins) — no external Unity SDK or Editor download is needed to *build* it;
+JUCE's `juce_add_plugin()` (originally confirmed against JUCE 8.0.12; the
+`JUCE_TAG=9.0.3` pin above carries no breaking changes to plugin
+formats/`juce_add_plugin` per JUCE's own `BREAKING_CHANGES.md` for the
+8.1-9.0.3 range, so this still applies) — no external Unity SDK or Editor
+download is needed to *build* it;
 JUCE reimplements the necessary parts of Unity's Native Audio Plugin API
 itself (`juce_audio_plugin_client_Unity.cpp` +
 `Unity/juce_UnityPluginInterface.h`, both self-contained).
@@ -148,6 +158,79 @@ itself (`juce_audio_plugin_client_Unity.cpp` +
    the `_VST3`/`_Standalone` overrides already present in generated
    `CMakeLists.txt` files) worked correctly out of the box — no fix needed
    there.
+
+## Plugin validation with pluginval
+
+Beyond the Catch2 unit tests above, validate every generated plugin's actual
+VST3/AU binary against the host-compatibility checks in
+[Tracktion/pluginval](https://github.com/Tracktion/pluginval) before telling
+the user it's ready — Catch2 tests exercise `processBlock` in isolation, but
+pluginval catches host-facing issues (parameter automation, state
+save/restore, thread safety, editor lifecycle) that unit tests don't touch.
+
+Use `scripts/run_pluginval.sh` in this repo (not something to reimplement per
+plugin):
+```bash
+scripts/run_pluginval.sh <path-to-built-plugin> [strictness-level]
+# e.g.
+scripts/run_pluginval.sh ../pesto-pitch-tracker/build/PestoPitchTracker_artefacts/Release/VST3/PestoPitchTracker.vst3 10
+```
+It auto-downloads a pinned pluginval release into `.pluginval-cache/`
+(gitignored, cached across runs) if no `pluginval` binary is already on
+`PATH`, so no manual install step is required on macOS/Linux/Windows
+(Git Bash/WSL). Strictness defaults to 10 (max); drop to a lower level (e.g.
+5) only if a specific high-strictness check is a known false positive for a
+given plugin category, and say which check and why.
+
+Run it after every successful `cmake --build` that produces a VST3/AU/CLAP
+target, against the actual built bundle path (build output paths vary by
+generator/config — locate the real artefact under
+`build/<Target>_artefacts/...` rather than guessing). A clean pluginval pass
+is required before reporting the plugin done; if it fails, fix the underlying
+processor/editor issue pluginval reports rather than lowering strictness to
+make the failure disappear.
+
+For CI or scripted validation without a local checkout, `.github/workflows/pluginval.yml`
+runs the same script via `workflow_dispatch` against a plugin path.
+
+## MATLAB audio plugins
+
+MATLAB can generate VST3 plugins (`audioPlugin` subclasses) and, since R2026b,
+call external C code from them via `coder.ceval`. Reference examples live in
+`matlab/examples/`:
+- `StereoWidth.m`: pure-MATLAB plugin, no external code.
+- `SoftClipPlugin/`: `SoftClipPlugin.m` plus `softclip.{h,c}`, calling
+  `SoftClipProcess` through `coder.ceval` (C registered with
+  `coder.updateBuildInfo` and `coder.cinclude`).
+
+Workflow (MathWorks "Design an Audio Plugin" and "Generate an Audio Plugin
+from MATLAB and External C Code"):
+1. Prototype: `audioTestBench(ClassName)`.
+2. Validate: `validateAudioPlugin ClassName`. This runs a testbench and
+   compiles a MEX file, so C integration errors surface here.
+3. Generate: `generateAudioPlugin -vst3 ClassName`. The `.vst3` is written to
+   the working directory.
+4. Validate the generated binary with `scripts/run_pluginval.sh <path>.vst3`
+   (see "Plugin validation with pluginval"), same as any other plugin.
+
+Rules for C-backed plugins:
+- Use `extern "C"` guards in the header so the C++ code generator links the
+  symbols correctly.
+- Put `softclip.h` and `softclip.c` in the same folder as the class file; use
+  `coder.const(pwd)` (with `coder.extrinsic("pwd")`) to capture that folder
+  at generation time.
+- Keep a `coder.target("MATLAB")` branch with a pure-MATLAB implementation so
+  the plugin still runs in the Test Bench.
+- Precompiled libraries are an alternative to `.c` sources: use
+  `coder.updateBuildInfo("addLinkObjects", ...)` (see the MathWorks
+  `SoftClipPluginLib` example). Windows: `cl /c /O2 file.c` then `lib`.
+  macOS: `xcrun cc -c -O2 file.c`.
+- Generation requires a supported C/C++ compiler and MATLAB Coder support;
+  this repo has not run MATLAB, so the examples are validated against the
+  documentation only until someone runs `validateAudioPlugin` locally.
+
+Background references for compressor and envelope-follower DSP are in
+`matlab/REFERENCES.md`.
 
 ## Any plugin that reads live microphone/audio input
 
@@ -250,6 +333,32 @@ multiply the recovered Hz by `N` on the way out. This is a real-content
 transform (like the host-rate→model-rate resampling every neural-FX plugin
 here already does), not a hack specific to any one model — same technique
 applies to any narrow-range pretrained analyzer.
+
+## JUCE version: 9.0.3
+
+This repo targets **JUCE 9.0.3** (`export JUCE_TAG=9.0.3` before configuring
+— see "Generating a plugin" above). Per JUCE's own `BREAKING_CHANGES.md` for
+the 8.1-9.0.3 range:
+
+- **Linux**: `libxi-dev` and `libegl-dev` are now required (JUCE 9 defaults
+  to `JUCE_USE_XINPUT=1` and switched Linux OpenGL context creation from GLX
+  to EGL). Add both to the Linux prerequisites (`sudo apt install libxi-dev
+  libegl-dev`) alongside the existing cmake/ninja/clang install, or via
+  `JUCE-Plugin-Starter/scripts/dependencies.sh`. Skipping this is a build
+  failure, not a runtime one — it'll surface at `cmake --build` time on any
+  plugin whose editor uses `OpenGLContext` (e.g. `melatonin_inspector`),
+  not on every plugin, so don't assume a clean build elsewhere means these
+  are already installed everywhere.
+- `SystemStats::isOperatingSystem64Bit()` now reports OS architecture
+  instead of process architecture — if a generated processor/editor branches
+  on it, switch to the `JUCE_64BIT`/`JUCE_32BIT` build-config macros instead.
+- `Drawable` no longer inherits from `Component`; a generated editor that
+  parents a `Drawable` directly into the component tree needs to wrap it in
+  the new `DrawableComponent` instead.
+- No breaking changes were introduced to `juce_add_plugin()`, plugin
+  `FORMATS` (including `Unity`), or the CMake plugin-target API in this
+  range — the Unity and `AU_EXPORT_PREFIX` guidance above still applies
+  unchanged.
 
 ## Cross-platform CMake snippets
 

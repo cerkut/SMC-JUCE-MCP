@@ -30,6 +30,10 @@ see "Generating a plugin" below.
 | `juce-agent-toolkit/` (submodule, required) | Portable build/release workflow scripts — `shared/scripts/create_project.py` (scaffolding), `build_release.py`, and related tooling used to build, test, sign, and package a plugin. |
 | `CLAUDE.md` | Instructions for Claude Code: the generation paths, the canonical cross-platform CMake snippets, and how this project's graphify knowledge graph works. |
 | `.graphifyignore` | Excludes generated plugins and large vendored/optional submodules from graphify indexing. |
+| `scripts/run_pluginval.sh` | Validates a built plugin (VST3/AU/CLAP) with [Tracktion/pluginval](https://github.com/Tracktion/pluginval); auto-downloads a pinned pluginval release if none is on `PATH`. See "Plugin validation with pluginval" in CLAUDE.md. |
+| `matlab/examples/` | MATLAB audio plugin examples: `StereoWidth.m` (pure MATLAB) and `SoftClipPlugin/` (calls C code via `coder.ceval`). Workflow in CLAUDE.md, "MATLAB audio plugins". |
+| `matlab/REFERENCES.md` | Compressor and envelope-follower DSP references (Giannoulis, Floru, Abel/Berners, Gerat, Najnudel, Chowdhury). |
+| `.github/workflows/pluginval.yml` | Manually-triggered CI job running `scripts/run_pluginval.sh` against a given plugin path. |
 
 Anything you generate (e.g. a new `pesto-pitch-tracker/` directory) is
 scaffolded as a sibling of this repo, one level up — it's output, not part
@@ -57,9 +61,12 @@ Then, per platform:
   workload, plus CMake/Ninja via `winget install cmake ninja` — or run
   `JUCE-Plugin-Starter/scripts/dependencies.sh` from Git Bash/WSL once that
   submodule is initialized, which handles this automatically.
-- **Linux**: `sudo apt install cmake ninja-build clang` plus JUCE's own
-  library dependencies — or run `JUCE-Plugin-Starter/scripts/dependencies.sh`,
-  which installs everything needed in one pass.
+- **Linux**: `sudo apt install cmake ninja-build clang libxi-dev libegl-dev`
+  plus JUCE's other library dependencies — or run
+  `JUCE-Plugin-Starter/scripts/dependencies.sh`, which installs everything
+  needed in one pass. `libxi-dev`/`libegl-dev` are required as of JUCE 9
+  (XInput enabled by default; Linux OpenGL context creation moved from GLX
+  to EGL) — see "JUCE version: 9.0.3" in CLAUDE.md.
 - **[graphify](https://github.com/safishamsi/graphify)** — used for the
   arXiv-paper/companion-repo generation path (see below); auto-installed by
   its own Claude Code skill on first use if you have one configured, or
@@ -137,6 +144,7 @@ format list.
 
 ```bash
 cd ../pesto-pitch-tracker      # scaffolded as a sibling of this repo — see above
+export JUCE_TAG=9.0.3          # pin JUCE version; Windows (PowerShell): $env:JUCE_TAG = "9.0.3"
 cmake -B build -G Ninja
 cmake --build build --target PestoPitchTracker_Standalone
 ```
