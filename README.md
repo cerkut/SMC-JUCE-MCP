@@ -155,6 +155,33 @@ shells). Platform-specific alternatives, if you prefer them:
 - **Windows**: `.\scripts\build.ps1 standalone`
 - **Linux**: `./scripts/build.sh standalone` (auto-detects Linux, uses Ninja)
 
+## MATLAB audio plugins
+
+MATLAB can generate VST3 plugins from `audioPlugin` classes, including
+classes that call external C code through `coder.ceval`. Examples are in
+`matlab/examples/`: `StereoWidth.m` (pure MATLAB) and `SoftClipPlugin/`
+(`SoftClipPlugin.m` plus `softclip.{h,c}`). Background DSP references are in
+`matlab/REFERENCES.md`.
+
+```matlab
+audioTestBench(StereoWidth)            % prototype and listen
+validateAudioPlugin StereoWidth        % testbench + MEX check
+generateAudioPlugin -vst3 StereoWidth  % writes StereoWidth.vst3 to the working directory
+```
+
+Then validate the generated binary with pluginval:
+
+```bash
+scripts/run_pluginval.sh ./StereoWidth.vst3
+```
+
+Requirements: MATLAB R2026b or later with the audio plugin toolbox and a supported C/C++
+compiler (Xcode command-line tools on macOS, Visual Studio on Windows). For
+the C-backed example, run `validateAudioPlugin SoftClipPlugin` from the
+`matlab/examples/SoftClipPlugin/` folder so the source files are found.
+Details and rules for C-backed plugins are in CLAUDE.md under "MATLAB audio
+plugins".
+
 ## Windows/Linux notes
 
 - `create_project.py` (in `juce-agent-toolkit`) shells out to `python3`
