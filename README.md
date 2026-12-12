@@ -175,7 +175,7 @@ Then validate the generated binary with pluginval:
 scripts/run_pluginval.sh ./StereoWidth.vst3
 ```
 
-Requirements: MATLAB with the audio plugin toolbox and a supported C/C++
+Requirements: MATLAB R2026b or later with the audio plugin toolbox and a supported C/C++
 compiler (Xcode command-line tools on macOS, Visual Studio on Windows). For
 the C-backed example, run `validateAudioPlugin SoftClipPlugin` from the
 `matlab/examples/SoftClipPlugin/` folder so the source files are found.
