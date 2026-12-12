@@ -336,6 +336,11 @@ applies to any narrow-range pretrained analyzer.
 
 ## JUCE version: 9.0.3
 
+The upgrade to JUCE 9.0.7 is blocked for the pinned starter's optional Linux
+standalone auto-updater. JUCE 9.0.5 states: "MessageBoxOptions::withButton()
+now requires an integer result-code argument." The starter calls it with only
+button text, so that path must be updated before changing the JUCE pin.
+
 This repo targets **JUCE 9.0.3** (`export JUCE_TAG=9.0.3` before configuring
 — see "Generating a plugin" above). Per JUCE's own `BREAKING_CHANGES.md` for
 the 8.1-9.0.3 range:
